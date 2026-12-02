@@ -192,6 +192,77 @@ class DefaultUiTest {
         }
     }
 
+    private fun withSession(block: (DeviceStreamSession) -> Unit) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val session = DeviceStreamSession(RuntimeEnvironment.getApplication(),
+            { StreamCredentials("wss://stream.example.test", "test") }, scope)
+        try {
+            block(session)
+        } finally {
+            session.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun showNavigationFalseOmitsBar() = withSession { session ->
+        compose.setContent { DeviceStream(session, observeLifecycle = false, showNavigation = false) }
+        compose.onNodeWithContentDescription("Home").assertDoesNotExist()
+    }
+
+    @Test fun stoppedShowsPillAndPlayWithoutNavigation() = withSession { session ->
+        compose.setContent {
+            DeviceStream(session, observeLifecycle = false, deviceState = "stopped", onResume = {})
+        }
+        compose.onNodeWithText("Device stopped").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Resume device").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Home").assertDoesNotExist()
+    }
+
+    @Test fun playResumesOnceThenStartingAndFailureRestoresPlay() = withSession { session ->
+        var calls = 0
+        var fail = true
+        compose.setContent {
+            DeviceStream(session, observeLifecycle = false, deviceState = "stopped", onResume = {
+                calls++
+                if (fail) throw IllegalStateException("denied")
+                kotlinx.coroutines.awaitCancellation()
+            })
+        }
+        compose.onNodeWithContentDescription("Resume device").performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(1, calls) }
+        compose.onNodeWithContentDescription("Resume device").assertIsDisplayed()
+        compose.runOnIdle { fail = false }
+        compose.onNodeWithContentDescription("Resume device").performClick()
+        compose.onNodeWithText("Starting").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Resume device").assertDoesNotExist()
+        compose.onNodeWithText("Starting").performClick()
+        compose.runOnIdle { assertEquals(2, calls) }
+    }
+
+    @Test fun leavingStoppedRemovesStoppedView() = withSession { session ->
+        var state by mutableStateOf<String?>("stopped")
+        compose.setContent {
+            DeviceStream(session, observeLifecycle = false, deviceState = state, onResume = {})
+        }
+        compose.onNodeWithText("Device stopped").assertIsDisplayed()
+        compose.runOnIdle { state = "ready" }
+        compose.onNodeWithText("Device stopped").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Home").assertIsDisplayed()
+    }
+
+    @Test fun stoppedWithoutResumeOrFlagShowsPillOnly() = withSession { session ->
+        var flag by mutableStateOf(false)
+        compose.setContent {
+            DeviceStream(session, observeLifecycle = false, deviceState = "stopped",
+                onResume = if (flag) null else ({}), showResumeButton = false)
+        }
+        compose.onNodeWithText("Device stopped").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Resume device").assertDoesNotExist()
+        compose.runOnIdle { flag = true }
+        compose.onNodeWithContentDescription("Resume device").assertDoesNotExist()
+    }
+
     @Test fun approvalErrorsHaveAssertiveLiveRegions() {
         val approval = PendingApproval("one", "future_kind", emptyMap(), "invalid")
         compose.setContent { TaskApproval(approval, {}, error = "Decision failed") }

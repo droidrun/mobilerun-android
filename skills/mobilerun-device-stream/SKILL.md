@@ -156,6 +156,13 @@ is the default; opt into system appearance with `StreamTheme(followSystem = true
 Replacement `placeholder` and `unavailable` slots receive `StreamOverlayState`
 (status, labels, retry); `navigationBar` receives `StreamNavigationState`
 (canControl, labels, onAction). Custom slots can read `StreamTheme.tokens`.
+Stopped devices: pass `deviceState` (the API state) and `onResume = suspend { ... }` to `DeviceStream`.
+While the state is `"stopped"` it shows a "Device stopped" pill and a Play button instead of video
+and hides the navigation bar; Play calls `onResume` and shows "Starting" until the state changes or
+`onResume` throws. Do not start the session while the device is stopped. `showNavigation = false`
+and `showResumeButton = false` switch the built-in navigation bar and Play button off; labels are
+`StreamLabels.stopped`, `starting` and `resume`.
+
 For a View host use `DeviceStreamView`; default chrome is Compose-only.
 See [default UI](../../docs/default-ui.md) for slot and approval-label details.
 

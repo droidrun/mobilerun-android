@@ -46,8 +46,18 @@ private val defaultUnavailable: @Composable BoxScope.(StreamOverlayState) -> Uni
 
 /**
  * Video, connection overlay and optional navigation. The app owns session start/close.
- * Every slot has default content; pass an empty navigation lambda to omit the bar. Overlay slots
- * receive a BoxScope for alignment. One control state blocks unavailable/display-only input.
+ * Every slot has default content; set [showNavigation] to false (or pass an empty navigation lambda)
+ * to omit the bar. Overlay slots receive a BoxScope for alignment. One control state blocks
+ * unavailable/display-only input.
+ *
+ * When [deviceState] is `"stopped"` the stopped view replaces video, overlays and publish controls,
+ * no input is sent and the navigation bar is hidden. The session stays host-owned: do not start it
+ * while the device is stopped. [onResume] is called when the user taps Play.
+ *
+ * @param deviceState the device state reported by the API, or null when unknown.
+ * @param onResume starts the device; "Starting" shows until [deviceState] changes or it throws.
+ * @param showNavigation false omits the built-in navigation bar.
+ * @param showResumeButton false hides the Play button while the device is stopped.
  */
 @Composable
 public fun DeviceStream(
@@ -58,6 +68,10 @@ public fun DeviceStream(
     observeLifecycle: Boolean = true,
     showPublishControls: Boolean = true,
     requestPublishPermissions: (suspend (ai.mobilerun.stream.core.PublishOptions) -> Unit)? = null,
+    deviceState: String? = null,
+    onResume: (suspend () -> Unit)? = null,
+    showNavigation: Boolean = true,
+    showResumeButton: Boolean = true,
     placeholder: @Composable BoxScope.(StreamOverlayState) -> Unit = defaultPlaceholder,
     unavailable: @Composable BoxScope.(StreamOverlayState) -> Unit = defaultUnavailable,
     navigationBar: @Composable (StreamNavigationState) -> Unit = {
@@ -66,6 +80,7 @@ public fun DeviceStream(
 ) {
     val status by session.status.collectAsState()
     val closed by session.closed.collectAsState()
+    val stopped = isDeviceStopped(deviceState)
     val canControl = hasControl && !closed && status != StreamStatus.Unavailable
     val context = LocalContext.current
     var view by remember { mutableStateOf<DeviceStreamView?>(null) }
@@ -84,23 +99,27 @@ public fun DeviceStream(
     Column(modifier.background(StreamTheme.tokens.background)) {
         val publishActivity = remember { mutableLongStateOf(0L) }
         Box(Modifier.weight(1f).fillMaxWidth().observePublishProximity { publishActivity.longValue++ }) {
-            AndroidView(
-                factory = { DeviceStreamView(it).also { created -> view = created } },
-                modifier = Modifier.fillMaxSize(),
-                onRelease = {
-                    it.detach()
-                    if (view === it) view = null
-                },
-                update = {
-                    it.hasControl = canControl
-                    it.attach(session)
-                },
-            )
-            StreamOverlay(status, labels, session::retry, placeholder, unavailable)
-            SessionPublishControls(session, status, closed, showPublishControls, labels,
-                Modifier.align(Alignment.BottomCenter).padding(16.dp), requestPublishPermissions, publishActivity.longValue)
+            if (stopped) {
+                DeviceStopped(deviceState, labels, onResume, showResumeButton)
+            } else {
+                AndroidView(
+                    factory = { DeviceStreamView(it).also { created -> view = created } },
+                    modifier = Modifier.fillMaxSize(),
+                    onRelease = {
+                        it.detach()
+                        if (view === it) view = null
+                    },
+                    update = {
+                        it.hasControl = canControl
+                        it.attach(session)
+                    },
+                )
+                StreamOverlay(status, labels, session::retry, placeholder, unavailable)
+                SessionPublishControls(session, status, closed, showPublishControls, labels,
+                    Modifier.align(Alignment.BottomCenter).padding(16.dp), requestPublishPermissions, publishActivity.longValue)
+            }
         }
-        navigationBar(navigation)
+        if (showNavigation && !stopped) navigationBar(navigation)
     }
 }
 

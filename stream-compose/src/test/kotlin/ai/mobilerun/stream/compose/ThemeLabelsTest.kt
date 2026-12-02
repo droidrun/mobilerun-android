@@ -54,4 +54,11 @@ class ThemeLabelsTest {
             "Approve", "Deny", "Approval view", "Details", "Device"),
             listOf(t.paymentCardTitle, t.waiting, t.card, t.app, t.domain, t.timeLeft, t.expired, t.approve, t.deny, t.viewSwitch, t.details, t.device))
     }
+    @Test fun stoppedLabelsDefaultsAndOverrides() {
+        val labels = StreamLabels()
+        assertEquals(listOf("Resume device", "Device stopped", "Starting"),
+            listOf(labels.resume, labels.stopped, labels.starting))
+        val custom = labels.copy(resume = "Go", stopped = "Off", starting = "Booting")
+        assertEquals(listOf("Go", "Off", "Booting"), listOf(custom.resume, custom.stopped, custom.starting))
+    }
 }

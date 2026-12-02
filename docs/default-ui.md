@@ -4,8 +4,9 @@
 
 The optional `:stream-compose` module uses Compose foundation only. It does not read Material 3
 colors or typography, show a logo, or put a product name in the UI. `DeviceStream` adds a bottom-left
-status pill while connecting/reconnecting, an unavailable message with Retry, and a navigation bar
-below the video. Retry calls the same session recovery path as a custom UI. Reconnecting labels take
+status pill while connecting/reconnecting, an unavailable message with Retry, and a dark navigation
+bar (Back / Home / Recent) below the video, styled like the Cloud phone screen and independent of
+`StreamTheme`. Set `showNavigation = false` to omit it. Retry calls the same session recovery path as a custom UI. Reconnecting labels take
 precedence over `labels.connecting`; connected video remains visible with `hasControl = false`, which
 also disables the navigation buttons. The standalone `StreamNavigationBar(onAction)` emits `SystemKey`
 BACK/HOME/RECENT (4/3/187). `StreamStatusPill(label)` is reusable independently.
@@ -58,6 +59,22 @@ The plain `DeviceStreamView` remains the View API for custom hosts. Navigation, 
 and default overlays are Compose-only. A View host can embed them in `ComposeView` or build its own
 chrome on the headless core.
 
+
+## Stopped device
+
+Pass the API's device state as `deviceState` and a resume function as `onResume`. While
+`deviceState == "stopped"` the stopped view replaces video, connection overlays and publish
+controls: a black screen with a "Device stopped" pill and a round Play button. No input is sent and
+the navigation bar is hidden. Tapping Play calls `onResume` once and shows a "Starting" pill until
+`deviceState` changes or `onResume` throws, which brings Play back. `showResumeButton = false` (or no
+`onResume`) shows the pill only. Labels: `StreamLabels.stopped`, `starting`, `resume`.
+
+The session stays host-owned: do not start it while the device is stopped, and start it once the
+state leaves `stopped`.
+
+```kotlin
+DeviceStream(session, deviceState = device.state, onResume = { api.resume(device.id) })
+```
 
 ## Microphone and camera pill
 
