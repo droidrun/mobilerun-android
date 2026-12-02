@@ -9,14 +9,14 @@ public final class ai/mobilerun/stream/compose/ApprovalActionsState {
 public final class ai/mobilerun/stream/compose/ComposableSingletons$DeviceStoppedKt {
 	public static final field INSTANCE Lai/mobilerun/stream/compose/ComposableSingletons$DeviceStoppedKt;
 	public fun <init> ()V
-	public final fun getLambda$-1084478758$stream_compose ()Lkotlin/jvm/functions/Function2;
-	public final fun getLambda$-586658621$stream_compose ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda$-875698788$stream_compose ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda$1974437637$stream_compose ()Lkotlin/jvm/functions/Function3;
 }
 
 public final class ai/mobilerun/stream/compose/ComposableSingletons$StreamControlsKt {
 	public static final field INSTANCE Lai/mobilerun/stream/compose/ComposableSingletons$StreamControlsKt;
 	public fun <init> ()V
-	public final fun getLambda$1519409116$stream_compose ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda$1139768168$stream_compose ()Lkotlin/jvm/functions/Function3;
 }
 
 public final class ai/mobilerun/stream/compose/DeviceStreamKt {

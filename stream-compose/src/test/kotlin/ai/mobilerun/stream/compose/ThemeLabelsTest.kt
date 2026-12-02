@@ -61,4 +61,12 @@ class ThemeLabelsTest {
         val custom = labels.copy(resume = "Go", stopped = "Off", starting = "Booting")
         assertEquals(listOf("Go", "Off", "Booting"), listOf(custom.resume, custom.stopped, custom.starting))
     }
+    @Test fun oldPositionalShapeKeepsFieldMeanings() {
+        val labels = StreamLabels("c", "rc", "ra", "u", "retry", "back", "home", "recent", "Lost")
+        assertEquals(listOf("c", "recent", "Lost", "Microphone"),
+            listOf(labels.connecting, labels.recent, labels.disconnected, labels.microphone))
+        val copied = labels.copy("c2", "rc2", "ra2", "u2", "retry2", "back2", "home2", "recent2", "Gone")
+        assertEquals(listOf("c2", "recent2", "Gone", "Device stopped"),
+            listOf(copied.connecting, copied.recent, copied.disconnected, copied.stopped))
+    }
 }

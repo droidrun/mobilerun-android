@@ -6,10 +6,9 @@ package ai.mobilerun.stream.compose
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -37,6 +36,13 @@ import kotlinx.coroutines.launch
 
 internal const val DEVICE_STATE_STOPPED = "stopped"
 
+// Fixed like the navigation row: the stopped screen is black whatever StreamTheme says.
+private val stoppedPillColors = StatusPillColors(
+    background = Color.Black.copy(alpha = .8f),
+    border = Color.White.copy(alpha = .15f),
+    content = Color.White.copy(alpha = .7f),
+)
+
 internal fun isDeviceStopped(deviceState: String?): Boolean = deviceState == DEVICE_STATE_STOPPED
 
 /**
@@ -56,24 +62,20 @@ internal fun DeviceStopped(
     LaunchedEffect(deviceState) { resuming = false }
     val canResume = showResumeButton && onResume != null && !resuming
     Box(modifier.fillMaxSize().background(Color.Black)) {
-        Column(
-            Modifier.align(Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (resuming) StatusPill(labels.starting) { Spinner() }
-            else StatusPill(labels.stopped) { PowerIcon() }
-            if (canResume) ResumeButton(labels.resume) {
-                if (resuming) return@ResumeButton
-                resuming = true
-                scope.launch {
-                    try {
-                        onResume()
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failed: Exception) {
-                        resuming = false
-                    }
+        val pillModifier = Modifier.align(Alignment.BottomStart).padding(16.dp)
+        if (resuming) {
+            StatusPill(labels.starting, pillModifier, stoppedPillColors) { Spinner(it) }
+        } else {
+            StatusPill(labels.stopped, pillModifier, stoppedPillColors) { PowerIcon(it) }
+        }
+        if (canResume) ResumeButton(labels.resume, Modifier.align(Alignment.Center)) {
+            resuming = true
+            scope.launch {
+                try {
+                    onResume()
+                } catch (failed: Exception) {
+                    resuming = false
+                    if (failed is CancellationException) throw failed
                 }
             }
         }
@@ -81,10 +83,9 @@ internal fun DeviceStopped(
 }
 
 @Composable
-private fun ResumeButton(label: String, onClick: () -> Unit) {
-    val t = StreamTheme.tokens
+private fun ResumeButton(label: String, modifier: Modifier, onClick: () -> Unit) {
     Box(
-        Modifier.size(56.dp).shadow(8.dp, CircleShape).clip(CircleShape).background(t.primary)
+        modifier.size(56.dp).shadow(8.dp, CircleShape).clip(CircleShape).background(Color.White)
             .semantics { contentDescription = label }.clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -94,14 +95,13 @@ private fun ResumeButton(label: String, onClick: () -> Unit) {
                 lineTo(size.width * .85f, size.height * .5f)
                 lineTo(size.width * .3f, size.height * .85f)
                 close()
-            }, t.primaryForeground)
+            }, Color.Black)
         }
     }
 }
 
 @Composable
-private fun PowerIcon() {
-    val color = StreamTheme.tokens.mutedForeground
+private fun PowerIcon(color: Color) {
     Canvas(Modifier.size(14.dp)) {
         val stroke = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round)
         drawArc(color, -60f, 300f, false, topLeft = Offset(size.width * .12f, size.height * .18f),

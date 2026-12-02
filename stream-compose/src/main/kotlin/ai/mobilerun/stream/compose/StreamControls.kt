@@ -41,32 +41,42 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun Spinner() {
+internal fun Spinner(color: Color = StreamTheme.tokens.mutedForeground) {
     val angle = rememberInfiniteTransition().animateFloat(
         0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart),
     )
-    val color = StreamTheme.tokens.mutedForeground
     Canvas(Modifier.size(14.dp).rotate(angle.value)) {
         drawArc(color, 0f, 270f, false, style = Stroke(2.dp.toPx()))
     }
 }
 
+/** Fixed pill colours for chrome that must not follow [StreamTheme]. */
+internal class StatusPillColors(val background: Color, val border: Color, val content: Color)
+
 /** Spinner and label in a standalone pill; the host chooses its corner placement. */
 @Composable
 public fun StreamStatusPill(label: String, modifier: Modifier = Modifier) {
-    StatusPill(label, modifier) { Spinner() }
+    StatusPill(label, modifier) { Spinner(it) }
 }
 
 @Composable
-internal fun StatusPill(label: String, modifier: Modifier = Modifier, leading: @Composable () -> Unit) {
+internal fun StatusPill(
+    label: String,
+    modifier: Modifier = Modifier,
+    colors: StatusPillColors? = null,
+    leading: @Composable (Color) -> Unit,
+) {
     val t = StreamTheme.tokens
+    val background = colors?.background ?: t.card.copy(alpha = .8f)
+    val border = colors?.border ?: t.border
+    val content = colors?.content ?: t.mutedForeground
     Row(
-        modifier.clip(RoundedCornerShape(50)).background(t.card.copy(alpha = .8f))
-            .border(1.dp, t.border, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier.clip(RoundedCornerShape(50)).background(background)
+            .border(1.dp, border, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        leading()
-        BasicText(label, style = t.typography.caption.copy(color = t.mutedForeground))
+        leading(content)
+        BasicText(label, style = t.typography.caption.copy(color = content))
     }
 }
 
@@ -110,7 +120,8 @@ public fun StreamNavigationBar(
     labels: StreamLabels = StreamLabels(),
 ) {
     Row(
-        modifier.fillMaxWidth().background(navigationBarBackground).padding(horizontal = 12.dp, vertical = 4.dp),
+        modifier.fillMaxWidth().background(navigationBarBackground)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically,
     ) {

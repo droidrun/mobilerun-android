@@ -263,6 +263,37 @@ class DefaultUiTest {
         compose.onNodeWithContentDescription("Resume device").assertDoesNotExist()
     }
 
+    @Test fun cancelledResumeBringsPlayBackAndRunsAgain() = withSession { session ->
+        var calls = 0
+        compose.setContent {
+            DeviceStream(session, observeLifecycle = false, deviceState = "stopped", onResume = {
+                calls++
+                kotlinx.coroutines.withTimeout(1) { kotlinx.coroutines.awaitCancellation() }
+            })
+        }
+        compose.onNodeWithContentDescription("Resume device").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("Resume device")
+            .fetchSemanticsNodes().isNotEmpty() && calls == 1 }
+        compose.onNodeWithContentDescription("Resume device").performClick()
+        compose.waitUntil(5_000) { calls == 2 }
+        compose.runOnIdle { assertEquals(2, calls) }
+    }
+
+    @Test fun leavingCompositionCancelsResume() = withSession { session ->
+        var show by mutableStateOf(true)
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        compose.setContent {
+            if (show) DeviceStream(session, observeLifecycle = false, deviceState = "stopped", onResume = {
+                try { kotlinx.coroutines.awaitCancellation() } finally { cancelled.set(true) }
+            })
+        }
+        compose.onNodeWithContentDescription("Resume device").performClick()
+        compose.onNodeWithText("Starting").assertIsDisplayed()
+        compose.runOnIdle { show = false }
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(true, cancelled.get()) }
+    }
+
     @Test fun approvalErrorsHaveAssertiveLiveRegions() {
         val approval = PendingApproval("one", "future_kind", emptyMap(), "invalid")
         compose.setContent { TaskApproval(approval, {}, error = "Decision failed") }
