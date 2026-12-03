@@ -8,6 +8,7 @@ import ai.mobilerun.stream.android.DeviceStreamView
 import ai.mobilerun.stream.android.StreamLifecycle
 import ai.mobilerun.stream.android.SystemKey
 import ai.mobilerun.stream.core.StreamStatus
+import ai.mobilerun.stream.core.VideoSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicText
@@ -15,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.NonCancellable
@@ -55,7 +57,8 @@ private val defaultUnavailable: @Composable BoxScope.(StreamOverlayState) -> Uni
  * while the device is stopped. [onResume] is called when the user taps Play.
  *
  * @param deviceState the device state reported by the API, or null when unknown.
- * @param onResume starts the device; "Starting" shows until [deviceState] changes or it throws.
+ * @param onResume starts the device; "Starting" shows until [deviceState] changes or it settles
+ *   (returns or throws). If the device is still stopped, Play shows again.
  * @param showNavigation false omits the built-in navigation bar.
  * @param showResumeButton false hides the Play button while the device is stopped.
  */
@@ -81,11 +84,14 @@ public fun DeviceStream(
     val status by session.status.collectAsState()
     val closed by session.closed.collectAsState()
     val stopped = isDeviceStopped(deviceState)
+    val controlOpen by session.controlOpen.collectAsState()
+    val videoSize by session.videoSize.collectAsState()
     val canControl = hasControl && !closed && status != StreamStatus.Unavailable
+    val navEnabled = navigationEnabled(canControl, status, controlOpen)
     val context = LocalContext.current
     var view by remember { mutableStateOf<DeviceStreamView?>(null) }
-    val navigation = remember(canControl, labels, view) {
-        StreamNavigationState(canControl, labels) { if (canControl) view?.sendSystemKey(it) }
+    val navigation = remember(navEnabled, labels, view) {
+        StreamNavigationState(navEnabled, labels) { if (navEnabled) view?.sendSystemKey(it) }
     }
     LaunchedEffect(session) {
         try { awaitCancellation() } finally {
@@ -96,11 +102,13 @@ public fun DeviceStream(
         val lifecycle = if (observeLifecycle) StreamLifecycle(context, session) else null
         onDispose { lifecycle?.close() }
     }
-    Column(modifier.background(StreamTheme.tokens.background)) {
+    val rowHeight = if (showNavigation && !stopped) NAVIGATION_ROW_HEIGHT else 0.dp
+    val streaming = !stopped && status == StreamStatus.Connected
+    PhoneStage(streaming, videoRatio(videoSize), rowHeight, modifier.background(StreamTheme.tokens.background)) {
         val publishActivity = remember { mutableLongStateOf(0L) }
         Box(Modifier.weight(1f).fillMaxWidth().observePublishProximity { publishActivity.longValue++ }) {
             if (stopped) {
-                DeviceStopped(deviceState, labels, onResume, showResumeButton)
+                DeviceStopped(session, deviceState, labels, onResume, showResumeButton)
             } else {
                 AndroidView(
                     factory = { DeviceStreamView(it).also { created -> view = created } },
@@ -122,6 +130,42 @@ public fun DeviceStream(
         if (showNavigation && !stopped) navigationBar(navigation)
     }
 }
+
+/**
+ * Centers one column; while [phone] it is only as wide as the video area ([ratio]) above a row of
+ * [rowHeight] needs, otherwise it fills the width.
+ */
+@Composable
+internal fun PhoneStage(
+    phone: Boolean,
+    ratio: Float,
+    rowHeight: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val width = if (phone) phoneWidth(maxWidth, maxHeight, rowHeight, ratio) else maxWidth
+        Column(Modifier.width(width).fillMaxHeight().align(Alignment.Center), content = content)
+    }
+}
+
+/** Width/height of the phone before the first frame and after a stream change. */
+internal const val DEFAULT_VIDEO_RATIO = 9f / 20f
+
+internal fun videoRatio(size: VideoSize?): Float {
+    if (size == null || size.displayWidth <= 0 || size.displayHeight <= 0) return DEFAULT_VIDEO_RATIO
+    return size.displayWidth.toFloat() / size.displayHeight
+}
+
+/** The phone is as wide as its video area (available height minus the row) allows, never wider than the container. */
+internal fun phoneWidth(maxWidth: Dp, maxHeight: Dp, rowHeight: Dp, ratio: Float): Dp {
+    if (maxHeight == Dp.Infinity) return maxWidth
+    return minOf(maxWidth, (maxHeight - rowHeight).coerceAtLeast(0.dp) * ratio)
+}
+
+/** Nav keys need a live stream, held control and an open control channel. */
+internal fun navigationEnabled(canControl: Boolean, status: StreamStatus, controlOpen: Boolean): Boolean =
+    canControl && status == StreamStatus.Connected && controlOpen
 
 @Composable
 internal fun BoxScope.StreamOverlay(

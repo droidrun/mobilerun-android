@@ -9,12 +9,27 @@ import ai.mobilerun.stream.core.ApprovalDecision
 import ai.mobilerun.stream.core.PendingApproval
 import ai.mobilerun.stream.core.StreamStatus
 import ai.mobilerun.stream.core.StreamCredentials
+import ai.mobilerun.stream.protocol.IceServer
+import ai.mobilerun.stream.core.PeerConnectionState
+import ai.mobilerun.stream.core.PeerListener
+import ai.mobilerun.stream.core.PeerTransport
+import ai.mobilerun.stream.core.PeerTransportFactory
+import ai.mobilerun.stream.core.SignallingListener
+import ai.mobilerun.stream.core.SignallingTransport
+import ai.mobilerun.stream.core.SignallingTransportFactory
+import ai.mobilerun.stream.core.VideoSize
+import ai.mobilerun.stream.android.StreamConfig
+import ai.mobilerun.stream.protocol.DataChannelSpec
+import ai.mobilerun.stream.protocol.DataChannels
+import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.robolectric.RuntimeEnvironment
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,6 +49,7 @@ import kotlin.test.assertEquals
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w400dp-h900dp")
+@OptIn(ai.mobilerun.stream.protocol.InternalStreamApi::class)
 class DefaultUiTest {
     // Cross-module fixtures keep the SDK-created state's constructor internal to core.
     private fun reconnecting(attempt: Int): StreamStatus.Reconnecting =
@@ -92,7 +108,7 @@ class DefaultUiTest {
             { StreamCredentials("wss://stream.example.test", "test") }, scope)
         try {
             compose.setContent { DeviceStream(session, observeLifecycle = false) }
-            compose.onNodeWithContentDescription("Home").assertIsEnabled()
+            compose.onNodeWithContentDescription("Home").assertIsNotEnabled()
             compose.runOnIdle { session.close() }
             listOf("Back", "Home", "Recent").forEach {
                 compose.onNodeWithContentDescription(it).assertIsNotEnabled()
@@ -292,6 +308,136 @@ class DefaultUiTest {
         compose.runOnIdle { show = false }
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(true, cancelled.get()) }
+    }
+
+    @Test fun phoneBoxIsAsWideAsTheVideoInAWideContainer() {
+        var size by mutableStateOf<VideoSize?>(VideoSize(360, 800, 0))
+        compose.setContent { Box(Modifier.requiredSize(1000.dp, 800.dp)) {
+            PhoneStage(true, videoRatio(size), NAVIGATION_ROW_HEIGHT) {
+                Box(Modifier.weight(1f).fillMaxWidth().testTag("video"))
+                StreamNavigationBar({}, Modifier.testTag("row"))
+            }
+        } }
+        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val videoHeight = (800 - 36) * density
+        val video = compose.onNodeWithTag("video").fetchSemanticsNode().size
+        val row = compose.onNodeWithTag("row").fetchSemanticsNode().size
+        assertEquals(videoHeight * .45f, video.width.toFloat(), 1f)
+        assertEquals(video.width.toFloat(), row.width.toFloat(), 1f)
+        assert(row.width < 1000 * density)
+        compose.runOnIdle { size = VideoSize(540, 960, 0) }
+        val wider = compose.onNodeWithTag("row").fetchSemanticsNode().size
+        assertEquals(videoHeight * .5625f, wider.width.toFloat(), 1f)
+        compose.runOnIdle { size = null }
+        val reset = compose.onNodeWithTag("row").fetchSemanticsNode().size
+        assertEquals(videoHeight * 9f / 20f, reset.width.toFloat(), 1f)
+    }
+
+    @Test fun navigationNeedsLiveControlAndOpenChannel() {
+        val live = StreamStatus.Connected
+        assertEquals(true, navigationEnabled(true, live, true))
+        assertEquals(false, navigationEnabled(false, live, true))
+        assertEquals(false, navigationEnabled(true, StreamStatus.Connecting, true))
+        assertEquals(false, navigationEnabled(true, live, false))
+    }
+
+    @Test fun navigationFollowsTheControlChannel() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        lateinit var signalling: SignallingListener
+        var signallingReady = false
+        lateinit var events: PeerListener
+        lateinit var control: DataChannelSpec
+        val session = DeviceStreamSession(RuntimeEnvironment.getApplication(),
+            { StreamCredentials("wss://stream.example.test", "test") }, scope, StreamConfig(),
+            SignallingTransportFactory { _, listener ->
+                signalling = listener
+                signallingReady = true
+                object : SignallingTransport {
+                    override fun send(text: String) = true
+                    override fun close() = Unit
+                }
+            },
+            PeerTransportFactory { _, channels, listener ->
+                events = listener
+                control = channels.first { it.id == DataChannels.control.id }
+                listener.onConnectionState(PeerConnectionState.Connected)
+                IdlePeer
+            })
+        try {
+            compose.setContent { DeviceStream(session, observeLifecycle = false) }
+            session.start()
+            compose.waitUntil(5_000) {
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                signallingReady
+            }
+            compose.runOnIdle {
+                signalling.onOpen()
+                signalling.onMessage("""{"type":"rtcConfiguration","rtcConfiguration":{"iceServers":[]}}""")
+                signalling.onMessage("""{"type":"answer","sdp":"answer"}""")
+            }
+            compose.waitUntil(5_000) {
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                session.status.value == StreamStatus.Connected
+            }
+            compose.onNodeWithContentDescription("Home").assertIsNotEnabled()
+            compose.runOnIdle { events.onChannelState(control, true) }
+            compose.onNodeWithContentDescription("Home").assertIsEnabled()
+            compose.runOnIdle { events.onChannelState(control, false) }
+            compose.onNodeWithContentDescription("Home").assertIsNotEnabled()
+        } finally {
+            session.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun resumeSettlingWhileStillStoppedBringsPlayBack() = withSession { session ->
+        compose.setContent {
+            DeviceStream(session, observeLifecycle = false, deviceState = "stopped", onResume = {})
+        }
+        compose.onNodeWithContentDescription("Resume device").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("Resume device")
+            .fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Starting").assertDoesNotExist()
+        compose.onNodeWithText("Device stopped").assertIsDisplayed()
+    }
+
+    @Test fun settleOfAnEarlierTargetIsIgnored() = withSession { first -> withSession { second ->
+        var target by mutableStateOf(first)
+        val calls = mutableListOf<kotlinx.coroutines.CompletableDeferred<Unit>>()
+        compose.setContent {
+            DeviceStream(target, observeLifecycle = false, deviceState = "stopped", onResume = {
+                val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+                calls += gate
+                gate.await()
+            })
+        }
+        compose.onNodeWithContentDescription("Resume device").performClick()
+        compose.onNodeWithText("Starting").assertIsDisplayed()
+        compose.runOnIdle { target = second }
+        compose.onNodeWithContentDescription("Resume device").performClick()
+        compose.onNodeWithText("Starting").assertIsDisplayed()
+        compose.runOnIdle { calls[0].complete(Unit) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Starting").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Resume device").assertDoesNotExist()
+    } }
+
+    @Test fun videoRatioFollowsTheFrameAndFallsBack() {
+        assertEquals(.45f, videoRatio(VideoSize(360, 800, 0)))
+        assertEquals(.45f, videoRatio(VideoSize(800, 360, 90)))
+        assertEquals(.5625f, videoRatio(VideoSize(540, 960, 0)))
+        assertEquals(DEFAULT_VIDEO_RATIO, videoRatio(null))
+    }
+
+    private object IdlePeer : PeerTransport {
+        override val connectionState = PeerConnectionState.Connected
+        override suspend fun createOffer(iceRestart: Boolean) = "offer"
+        override suspend fun setRemoteAnswer(sdp: String) = Unit
+        override suspend fun addRemoteCandidate(candidate: String, sdpMid: String?, sdpMLineIndex: Int?) = Unit
+        override fun setIceServers(iceServers: List<IceServer>) = true
+        override fun sendControl(bytes: ByteArray) = true
+        override fun sendHover(bytes: ByteArray) = true
+        override fun close() = Unit
     }
 
     @Test fun approvalErrorsHaveAssertiveLiveRegions() {

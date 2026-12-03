@@ -17,7 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,19 +46,22 @@ internal fun isDeviceStopped(deviceState: String?): Boolean = deviceState == DEV
 
 /**
  * Black screen with a status pill and, when allowed, a Play button. Tapping Play calls [onResume]
- * once; "Starting" shows until [deviceState] changes or [onResume] throws.
+ * once; "Starting" shows until [deviceState] changes or [onResume] settles (returns or throws).
+ * The resume state belongs to [target]: a settle from a resume started for an earlier target is ignored.
  */
 @Composable
 internal fun DeviceStopped(
+    target: Any,
     deviceState: String?,
     labels: StreamLabels,
     onResume: (suspend () -> Unit)?,
     showResumeButton: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    var resuming by remember { mutableStateOf(false) }
+    val resumeState = remember(target) { mutableStateOf(false) }
+    val resuming by resumeState
     val scope = rememberCoroutineScope()
-    LaunchedEffect(deviceState) { resuming = false }
+    LaunchedEffect(target, deviceState) { resumeState.value = false }
     val canResume = showResumeButton && onResume != null && !resuming
     Box(modifier.fillMaxSize().background(Color.Black)) {
         val pillModifier = Modifier.align(Alignment.BottomStart).padding(16.dp)
@@ -69,13 +71,15 @@ internal fun DeviceStopped(
             StatusPill(labels.stopped, pillModifier, stoppedPillColors) { PowerIcon(it) }
         }
         if (canResume) ResumeButton(labels.resume, Modifier.align(Alignment.Center)) {
-            resuming = true
+            resumeState.value = true
             scope.launch {
                 try {
                     onResume()
                 } catch (failed: Exception) {
-                    resuming = false
                     if (failed is CancellationException) throw failed
+                } finally {
+                    // Writes the state of the target that started this resume, not the current one.
+                    resumeState.value = false
                 }
             }
         }

@@ -159,7 +159,7 @@ Replacement `placeholder` and `unavailable` slots receive `StreamOverlayState`
 Stopped devices: pass `deviceState` (the API state) and `onResume = suspend { ... }` to `DeviceStream`.
 While the state is `"stopped"` it shows a "Device stopped" pill and a Play button instead of video
 and hides the navigation bar; Play calls `onResume` and shows "Starting" until the state changes or
-`onResume` throws. Do not start the session while the device is stopped; once the state leaves `stopped`, call
+`onResume` settles (returns or throws; Play returns if still stopped). Do not start the session while the device is stopped; once the state leaves `stopped`, call
 `session.retry()` if its status is unavailable, or start a fresh session. `showNavigation = false`
 and `showResumeButton = false` switch the built-in navigation bar and Play button off; labels are
 `StreamLabels.stopped`, `starting` and `resume`.
