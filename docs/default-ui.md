@@ -7,8 +7,9 @@ colors or typography, show a logo, or put a product name in the UI. `DeviceStrea
 status pill while connecting/reconnecting, an unavailable message with Retry, and a dark navigation
 bar (Back / Home / Recent) below the video, styled like the Cloud phone screen and independent of
 `StreamTheme`. While streaming, video and bar share a centered phone-shaped box as wide as the video
-(frame ratio, 9:20 until the first frame), not the container. The bar is enabled only while the control
-data channel is open. Set `showNavigation = false` to omit it. Retry calls the same session recovery path as a custom UI. Reconnecting labels take
+(the frame fitted into the container, 9:20 until the first frame), not the container; the bar sits
+directly under the video with the same width, and a custom `navigationBar` slot is budgeted by its
+measured height. The bar is enabled only while the control data channel is open. Set `showNavigation = false` to omit it. Retry calls the same session recovery path as a custom UI. Reconnecting labels take
 precedence over `labels.connecting`; connected video remains visible with `hasControl = false`, which
 also disables the navigation buttons. The standalone `StreamNavigationBar(onAction)` emits `SystemKey`
 BACK/HOME/RECENT (4/3/187). `StreamStatusPill(label)` is reusable independently.

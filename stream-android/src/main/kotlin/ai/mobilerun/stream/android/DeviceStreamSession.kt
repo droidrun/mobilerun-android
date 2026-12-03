@@ -7,7 +7,6 @@ import ai.mobilerun.stream.core.DevicePublishCapabilities
 import ai.mobilerun.stream.core.PublishKind
 import ai.mobilerun.stream.core.PublishOptions
 import ai.mobilerun.stream.core.PublishState
-import ai.mobilerun.stream.core.PeerListener
 import ai.mobilerun.stream.core.PeerTransportFactory
 import ai.mobilerun.stream.core.ReconnectPolicy
 import ai.mobilerun.stream.core.SignallingTransportFactory
@@ -18,8 +17,6 @@ import ai.mobilerun.stream.core.StreamStats
 import ai.mobilerun.stream.core.StreamStatus
 import ai.mobilerun.stream.core.VideoSize
 import ai.mobilerun.stream.core.serialDispatcher
-import ai.mobilerun.stream.protocol.DataChannelSpec
-import ai.mobilerun.stream.protocol.DataChannels
 import ai.mobilerun.stream.protocol.InternalStreamApi
 import ai.mobilerun.stream.protocol.SignallingTiming
 import android.content.Context
@@ -117,10 +114,10 @@ public class DeviceStreamSession internal constructor(
     /** Session disposal state used by the default UI. */
     @InternalStreamApi
     public val closed: StateFlow<Boolean> = mutableClosed.asStateFlow()
-    private val mutableControlOpen = MutableStateFlow(false)
+    private val control = ControlChannelTracker()
     /** Whether the control data channel of the current connection is open; used by the default UI. */
     @InternalStreamApi
-    public val controlOpen: StateFlow<Boolean> = mutableControlOpen.asStateFlow()
+    public val controlOpen: StateFlow<Boolean> = control.isOpen
     @Volatile private var activePeer: WebRtcPeerTransport? = null
     internal val media = StreamMedia(config.muted)
     private val nativePeers = WebRtcPeerTransportFactory(
@@ -132,7 +129,7 @@ public class DeviceStreamSession internal constructor(
             media.beginAttempt()
             signalling.open(target, listener)
         },
-        peers = trackControlChannel(peers ?: PeerTransportFactory { configuration, channels, listener ->
+        peers = control.track(peers ?: PeerTransportFactory { configuration, channels, listener ->
             nativePeers.create(configuration, channels, listener).also {
                 activePeer = it
                 if (isClosed) activePeer = null
@@ -145,17 +142,6 @@ public class DeviceStreamSession internal constructor(
 
     private val sampler = StreamStatsSampler(worker, engine.status, visible) { parser ->
         activePeer?.sampleStats(parser)
-    }
-
-    // A new peer starts with the control channel closed; its listener reports the real state.
-    private fun trackControlChannel(inner: PeerTransportFactory) = PeerTransportFactory { configuration, channels, events ->
-        mutableControlOpen.value = false
-        inner.create(configuration, channels, object : PeerListener by events {
-            override fun onChannelState(channel: DataChannelSpec, open: Boolean) {
-                if (channel.id == DataChannels.control.id) mutableControlOpen.value = open
-                events.onChannelState(channel, open)
-            }
-        })
     }
 
     internal val isClosed: Boolean get() = closed.value || !sessionJob.isActive
@@ -174,6 +160,7 @@ public class DeviceStreamSession internal constructor(
         }
         sessionJob.invokeOnCompletion {
             mutableClosed.value = true
+            control.end()
             activePeer = null
         }
     }
@@ -248,7 +235,7 @@ public class DeviceStreamSession internal constructor(
     /** Releases the connection, channels and video. A closed session cannot be restarted. */
     public fun close() {
         mutableClosed.value = true
-        mutableControlOpen.value = false
+        control.end()
         activePeer = null
         sampler.close()
         engine.close()

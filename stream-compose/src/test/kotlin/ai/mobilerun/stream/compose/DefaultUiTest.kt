@@ -28,7 +28,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.robolectric.RuntimeEnvironment
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.Modifier
@@ -100,23 +102,6 @@ class DefaultUiTest {
         }
         compose.onNodeWithContentDescription("Home").assertIsNotEnabled().performClick()
         compose.runOnIdle { assertEquals(3, sent.size) }
-    }
-
-    @Test fun closingSessionDisablesNavigation() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        val session = DeviceStreamSession(RuntimeEnvironment.getApplication(),
-            { StreamCredentials("wss://stream.example.test", "test") }, scope)
-        try {
-            compose.setContent { DeviceStream(session, observeLifecycle = false) }
-            compose.onNodeWithContentDescription("Home").assertIsNotEnabled()
-            compose.runOnIdle { session.close() }
-            listOf("Back", "Home", "Recent").forEach {
-                compose.onNodeWithContentDescription(it).assertIsNotEnabled()
-            }
-        } finally {
-            session.close()
-            scope.cancel()
-        }
     }
 
     @Test fun expiredAndUnknownApprovalsStillForwardDecisionsAndPendingDisables() {
@@ -310,84 +295,12 @@ class DefaultUiTest {
         compose.runOnIdle { assertEquals(true, cancelled.get()) }
     }
 
-    @Test fun phoneBoxIsAsWideAsTheVideoInAWideContainer() {
-        var size by mutableStateOf<VideoSize?>(VideoSize(360, 800, 0))
-        compose.setContent { Box(Modifier.requiredSize(1000.dp, 800.dp)) {
-            PhoneStage(true, videoRatio(size), NAVIGATION_ROW_HEIGHT) {
-                Box(Modifier.weight(1f).fillMaxWidth().testTag("video"))
-                StreamNavigationBar({}, Modifier.testTag("row"))
-            }
-        } }
-        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
-        val videoHeight = (800 - 36) * density
-        val video = compose.onNodeWithTag("video").fetchSemanticsNode().size
-        val row = compose.onNodeWithTag("row").fetchSemanticsNode().size
-        assertEquals(videoHeight * .45f, video.width.toFloat(), 1f)
-        assertEquals(video.width.toFloat(), row.width.toFloat(), 1f)
-        assert(row.width < 1000 * density)
-        compose.runOnIdle { size = VideoSize(540, 960, 0) }
-        val wider = compose.onNodeWithTag("row").fetchSemanticsNode().size
-        assertEquals(videoHeight * .5625f, wider.width.toFloat(), 1f)
-        compose.runOnIdle { size = null }
-        val reset = compose.onNodeWithTag("row").fetchSemanticsNode().size
-        assertEquals(videoHeight * 9f / 20f, reset.width.toFloat(), 1f)
-    }
-
     @Test fun navigationNeedsLiveControlAndOpenChannel() {
         val live = StreamStatus.Connected
         assertEquals(true, navigationEnabled(true, live, true))
         assertEquals(false, navigationEnabled(false, live, true))
         assertEquals(false, navigationEnabled(true, StreamStatus.Connecting, true))
         assertEquals(false, navigationEnabled(true, live, false))
-    }
-
-    @Test fun navigationFollowsTheControlChannel() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        lateinit var signalling: SignallingListener
-        var signallingReady = false
-        lateinit var events: PeerListener
-        lateinit var control: DataChannelSpec
-        val session = DeviceStreamSession(RuntimeEnvironment.getApplication(),
-            { StreamCredentials("wss://stream.example.test", "test") }, scope, StreamConfig(),
-            SignallingTransportFactory { _, listener ->
-                signalling = listener
-                signallingReady = true
-                object : SignallingTransport {
-                    override fun send(text: String) = true
-                    override fun close() = Unit
-                }
-            },
-            PeerTransportFactory { _, channels, listener ->
-                events = listener
-                control = channels.first { it.id == DataChannels.control.id }
-                listener.onConnectionState(PeerConnectionState.Connected)
-                IdlePeer
-            })
-        try {
-            compose.setContent { DeviceStream(session, observeLifecycle = false) }
-            session.start()
-            compose.waitUntil(5_000) {
-                org.robolectric.shadows.ShadowLooper.idleMainLooper()
-                signallingReady
-            }
-            compose.runOnIdle {
-                signalling.onOpen()
-                signalling.onMessage("""{"type":"rtcConfiguration","rtcConfiguration":{"iceServers":[]}}""")
-                signalling.onMessage("""{"type":"answer","sdp":"answer"}""")
-            }
-            compose.waitUntil(5_000) {
-                org.robolectric.shadows.ShadowLooper.idleMainLooper()
-                session.status.value == StreamStatus.Connected
-            }
-            compose.onNodeWithContentDescription("Home").assertIsNotEnabled()
-            compose.runOnIdle { events.onChannelState(control, true) }
-            compose.onNodeWithContentDescription("Home").assertIsEnabled()
-            compose.runOnIdle { events.onChannelState(control, false) }
-            compose.onNodeWithContentDescription("Home").assertIsNotEnabled()
-        } finally {
-            session.close()
-            scope.cancel()
-        }
     }
 
     @Test fun resumeSettlingWhileStillStoppedBringsPlayBack() = withSession { session ->
@@ -422,12 +335,214 @@ class DefaultUiTest {
         compose.onNodeWithContentDescription("Resume device").assertDoesNotExist()
     } }
 
-    @Test fun videoRatioFollowsTheFrameAndFallsBack() {
-        assertEquals(.45f, videoRatio(VideoSize(360, 800, 0)))
-        assertEquals(.45f, videoRatio(VideoSize(800, 360, 90)))
-        assertEquals(.5625f, videoRatio(VideoSize(540, 960, 0)))
-        assertEquals(DEFAULT_VIDEO_RATIO, videoRatio(null))
+    private inner class Link(scope: CoroutineScope) {
+        val signalling = mutableListOf<SignallingListener>()
+        val peers = mutableListOf<PeerListener>()
+        val controls = mutableListOf<DataChannelSpec>()
+        val session = DeviceStreamSession(RuntimeEnvironment.getApplication(),
+            { StreamCredentials("wss://stream.example.test", "test") }, scope, StreamConfig(),
+            SignallingTransportFactory { _, listener ->
+                signalling += listener
+                object : SignallingTransport {
+                    override fun send(text: String) = true
+                    override fun close() = Unit
+                }
+            },
+            PeerTransportFactory { _, channels, listener ->
+                peers += listener
+                controls += channels.first { it.id == DataChannels.control.id }
+                listener.onConnectionState(PeerConnectionState.Connected)
+                IdlePeer
+            })
+
+        /** Drives connection attempt [attempt] (0-based) to Connected; the control channel stays closed. */
+        fun connect(attempt: Int = 0) {
+            session.start()
+            compose.waitUntil(5_000) { idle(); signalling.size > attempt }
+            compose.runOnIdle {
+                signalling[attempt].onOpen()
+                signalling[attempt].onMessage("""{"type":"rtcConfiguration","rtcConfiguration":{"iceServers":[]}}""")
+                signalling[attempt].onMessage("""{"type":"answer","sdp":"answer"}""")
+            }
+            compose.waitUntil(5_000) { idle(); peers.size > attempt && session.status.value == StreamStatus.Connected }
+        }
+
+        fun channel(attempt: Int, open: Boolean) = compose.runOnIdle { peers[attempt].onChannelState(controls[attempt], open) }
+
+        /** Sets the frame size the renderer would report; the native track cannot run on the JVM. */
+        fun frame(size: VideoSize?) {
+            val media = session.javaClass.getDeclaredMethod("getMedia\$stream_android").apply { isAccessible = true }
+                .invoke(session)
+            @Suppress("UNCHECKED_CAST")
+            val flow = media.javaClass.getDeclaredField("size").apply { isAccessible = true }
+                .get(media) as kotlinx.coroutines.flow.MutableStateFlow<VideoSize?>
+            flow.value = size
+        }
+
+        private fun idle() = org.robolectric.shadows.ShadowLooper.idleMainLooper()
     }
+
+    private fun withLink(block: (Link) -> Unit) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val link = Link(scope)
+        try {
+            block(link)
+        } finally {
+            link.session.close()
+            scope.cancel()
+        }
+    }
+
+    private fun navEnabled(enabled: Boolean) {
+        val node = compose.onNodeWithContentDescription("Home")
+        if (enabled) node.assertIsEnabled() else node.assertIsNotEnabled()
+    }
+
+    @Test fun closingSessionDisablesNavigation() = withLink { link ->
+        compose.setContent { DeviceStream(link.session, observeLifecycle = false) }
+        link.connect()
+        link.channel(0, true)
+        navEnabled(true)
+        compose.runOnIdle { link.session.close() }
+        listOf("Back", "Home", "Recent").forEach { compose.onNodeWithContentDescription(it).assertIsNotEnabled() }
+    }
+
+    @Test fun navigationFollowsTheControlChannel() = withLink { link ->
+        compose.setContent { DeviceStream(link.session, observeLifecycle = false) }
+        link.connect()
+        navEnabled(false)
+        link.channel(0, true)
+        navEnabled(true)
+        link.channel(0, false)
+        navEnabled(false)
+    }
+
+    @Test fun lateEventsOfARetiredPeerDoNotChangeTheChannel() = withLink { link ->
+        compose.setContent { DeviceStream(link.session, observeLifecycle = false) }
+        link.connect(0)
+        link.channel(0, true)
+        compose.runOnIdle {
+            link.peers[0].onConnectionState(PeerConnectionState.Failed)
+            link.session.handleWake()
+        }
+        link.connect(1)
+        link.channel(1, true)
+        navEnabled(true)
+        link.channel(0, false)
+        navEnabled(true)
+        link.channel(1, false)
+        link.channel(0, true)
+        navEnabled(false)
+        compose.runOnIdle { assertEquals(false, link.session.controlOpen.value) }
+    }
+
+    @Test fun lateEventsAfterCloseDoNotReopenTheChannel() = withLink { link ->
+        link.connect()
+        link.channel(0, true)
+        compose.runOnIdle { assertEquals(true, link.session.controlOpen.value) }
+        compose.runOnIdle { link.session.close() }
+        link.channel(0, true)
+        compose.runOnIdle { assertEquals(false, link.session.controlOpen.value) }
+    }
+
+    @Test fun lateEventsAfterScopeCancellationDoNotReopenTheChannel() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val link = Link(scope)
+        link.connect()
+        link.channel(0, true)
+        compose.runOnIdle { scope.cancel() }
+        link.channel(0, true)
+        compose.runOnIdle { assertEquals(false, link.session.controlOpen.value) }
+    }
+
+    private class Bounds(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+        val width get() = right - left
+        val height get() = bottom - top
+    }
+
+    private fun bounds(tag: String): Bounds = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        .let { Bounds(it.left, it.top, it.right, it.bottom) }
+
+    private val density get() = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+
+    private fun stage(size: VideoSize, phone: Boolean = true, navigation: @Composable () -> Unit) {
+        compose.setContent { Box(Modifier.requiredSize(1000.dp, 800.dp).testTag("stage")) {
+            PhoneStage(phone, size, navigation = navigation) { Box(Modifier.fillMaxSize().testTag("video")) }
+        } }
+    }
+
+    private val defaultRow: @Composable () -> Unit = { StreamNavigationBar({}, Modifier.testTag("row")) }
+
+    @Test fun heightLimitedVideoIsAsWideAsItsFitAndTheRowSitsBelow() {
+        stage(VideoSize(360, 800, 0), navigation = defaultRow)
+        val video = bounds("video")
+        val row = bounds("row")
+        val rowHeight = 36 * density
+        assertEquals(800 * density - rowHeight, video.height, 1f)
+        assertEquals(video.height * .45f, video.width, 1f)
+        assertEquals(video.width, row.width, 1f)
+        assertEquals(video.bottom, row.top, 1f)
+        val stage = bounds("stage")
+        assertEquals((stage.left + stage.right) / 2, (video.left + video.right) / 2, 1f)
+    }
+
+    @Test fun widthLimitedLandscapeVideoHasNoLetterboxBetweenVideoAndRow() {
+        stage(VideoSize(1920, 1080, 0), navigation = defaultRow)
+        val video = bounds("video")
+        val row = bounds("row")
+        assertEquals(1000 * density, video.width, 1f)
+        assertEquals(1000 * density * 9 / 16, video.height, 1f)
+        assertEquals(video.bottom, row.top, 1f)
+        assertEquals(video.width, row.width, 1f)
+        val stack = video.height + row.height
+        assertEquals(bounds("stage").top + (800 * density - stack) / 2, video.top, 1f)
+    }
+
+    @Test fun tallCustomNavigationSlotIsBudgetedByItsMeasuredHeight() {
+        stage(VideoSize(360, 800, 0), navigation = { Box(Modifier.fillMaxWidth().height(72.dp).testTag("row")) })
+        val video = bounds("video")
+        val row = bounds("row")
+        assertEquals(72 * density, row.height, 1f)
+        assertEquals(800 * density - 72 * density, video.height, 1f)
+        assertEquals(video.height * .45f, video.width, 1f)
+        assertEquals(video.width, row.width, 1f)
+        assertEquals(video.bottom, row.top, 1f)
+    }
+
+    @Test fun emptyNavigationSlotReservesNothing() {
+        stage(VideoSize(360, 800, 0), navigation = {})
+        val video = bounds("video")
+        assertEquals(800 * density, video.height, 1f)
+        assertEquals(800 * density * .45f, video.width, 1f)
+    }
+
+    @Test fun nonStreamingStageFillsTheSpaceAboveTheRow() {
+        stage(VideoSize(360, 800, 0), phone = false, navigation = defaultRow)
+        val video = bounds("video")
+        assertEquals(1000 * density, video.width, 1f)
+        assertEquals(800 * density - 36 * density, video.height, 1f)
+        assertEquals(1000 * density, bounds("row").width, 1f)
+    }
+
+    @Test fun layoutFollowsTheSizeOfTheSessionGivenToDeviceStream() = withLink { first -> withLink { second ->
+        var target by mutableStateOf(first.session)
+        compose.setContent { Box(Modifier.requiredSize(1000.dp, 800.dp)) {
+            DeviceStream(target, observeLifecycle = false,
+                navigationBar = { Box(Modifier.fillMaxWidth().height(36.dp).testTag("row")) })
+        } }
+        first.connect()
+        second.connect()
+        first.frame(VideoSize(540, 960, 0))
+        compose.waitForIdle()
+        val tall = (800 - 36) * density
+        assertEquals(tall * .5625f, bounds("row").width, 1f)
+        compose.runOnIdle { target = second.session }
+        compose.waitForIdle()
+        assertEquals(tall * 9f / 20f, bounds("row").width, 1f)
+        second.frame(VideoSize(1920, 1080, 0))
+        compose.waitForIdle()
+        assertEquals(1000 * density, bounds("row").width, 1f)
+    } }
 
     private object IdlePeer : PeerTransport {
         override val connectionState = PeerConnectionState.Connected

@@ -106,9 +106,6 @@ internal fun StreamButton(
     }
 }
 
-/** Height of the default navigation row: 28dp buttons with 4dp padding above and below. */
-internal val NAVIGATION_ROW_HEIGHT = 36.dp
-
 private val navigationBarBackground = Color.Black.copy(alpha = .95f)
 private val navigationIconTint = Color.White.copy(alpha = .55f)
 private val navigationIconDisabledTint = Color.White.copy(alpha = .3f)

@@ -7,6 +7,7 @@ import ai.mobilerun.stream.android.DeviceStreamSession
 import ai.mobilerun.stream.android.DeviceStreamView
 import ai.mobilerun.stream.android.StreamLifecycle
 import ai.mobilerun.stream.android.SystemKey
+import ai.mobilerun.stream.core.InputGeometry
 import ai.mobilerun.stream.core.StreamStatus
 import ai.mobilerun.stream.core.VideoSize
 import androidx.compose.foundation.background
@@ -16,12 +17,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /** The navigation slot's immutable state and guarded action callback. */
 @Immutable
@@ -102,11 +105,15 @@ public fun DeviceStream(
         val lifecycle = if (observeLifecycle) StreamLifecycle(context, session) else null
         onDispose { lifecycle?.close() }
     }
-    val rowHeight = if (showNavigation && !stopped) NAVIGATION_ROW_HEIGHT else 0.dp
     val streaming = !stopped && status == StreamStatus.Connected
-    PhoneStage(streaming, videoRatio(videoSize), rowHeight, modifier.background(StreamTheme.tokens.background)) {
+    PhoneStage(
+        phone = streaming,
+        videoSize = videoSize ?: DEFAULT_VIDEO_SIZE,
+        modifier = modifier.background(StreamTheme.tokens.background),
+        navigation = { if (showNavigation && !stopped) navigationBar(navigation) },
+    ) {
         val publishActivity = remember { mutableLongStateOf(0L) }
-        Box(Modifier.weight(1f).fillMaxWidth().observePublishProximity { publishActivity.longValue++ }) {
+        Box(Modifier.fillMaxSize().observePublishProximity { publishActivity.longValue++ }) {
             if (stopped) {
                 DeviceStopped(session, deviceState, labels, onResume, showResumeButton)
             } else {
@@ -127,41 +134,54 @@ public fun DeviceStream(
                     Modifier.align(Alignment.BottomCenter).padding(16.dp), requestPublishPermissions, publishActivity.longValue)
             }
         }
-        if (showNavigation && !stopped) navigationBar(navigation)
     }
 }
 
+/** Frame size assumed (9:20) until the first frame and after a stream change. */
+internal val DEFAULT_VIDEO_SIZE = VideoSize(9, 20, 0)
+
 /**
- * Centers one column; while [phone] it is only as wide as the video area ([ratio]) above a row of
- * [rowHeight] needs, otherwise it fills the width.
+ * Lays out [video] above [navigation]. While [phone] the video area is the frame [videoSize] fitted
+ * (by the same rule as the renderer) into the width and the height left by the navigation slot's measured
+ * height, the navigation row has the video's width directly below it, and both are centered. Otherwise
+ * the video fills the space the navigation slot leaves.
  */
 @Composable
 internal fun PhoneStage(
     phone: Boolean,
-    ratio: Float,
-    rowHeight: Dp,
+    videoSize: VideoSize,
     modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
+    navigation: @Composable () -> Unit,
+    video: @Composable () -> Unit,
 ) {
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val width = if (phone) phoneWidth(maxWidth, maxHeight, rowHeight, ratio) else maxWidth
-        Column(Modifier.width(width).fillMaxHeight().align(Alignment.Center), content = content)
+    SubcomposeLayout(modifier) { constraints ->
+        val bar = subcompose(StageSlot.Navigation, navigation)
+        val barHeight = bar.maxOfOrNull { it.maxIntrinsicHeight(constraints.maxWidth) } ?: 0
+        val freeHeight = when {
+            constraints.hasBoundedHeight -> (constraints.maxHeight - barHeight).coerceAtLeast(0)
+            else -> Int.MAX_VALUE / 2
+        }
+        val fitted = if (phone) InputGeometry.fit(constraints.maxWidth, freeHeight, videoSize) else null
+        val videoWidth = fitted?.width?.roundToInt() ?: constraints.maxWidth
+        val videoHeight = fitted?.height?.roundToInt() ?: freeHeight
+        val picture = subcompose(StageSlot.Video, video).map {
+            it.measure(Constraints.fixed(videoWidth, videoHeight))
+        }
+        val row = bar.map {
+            it.measure(Constraints(minWidth = videoWidth, maxWidth = videoWidth, maxHeight = barHeight))
+        }
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else videoWidth
+        val height = if (constraints.hasBoundedHeight) constraints.maxHeight else videoHeight + barHeight
+        layout(width, height) {
+            val x = (width - videoWidth) / 2
+            val y = (height - videoHeight - barHeight) / 2
+            picture.forEach { it.place(x, y) }
+            row.forEach { it.place(x, y + videoHeight) }
+        }
     }
 }
 
-/** Width/height of the phone before the first frame and after a stream change. */
-internal const val DEFAULT_VIDEO_RATIO = 9f / 20f
-
-internal fun videoRatio(size: VideoSize?): Float {
-    if (size == null || size.displayWidth <= 0 || size.displayHeight <= 0) return DEFAULT_VIDEO_RATIO
-    return size.displayWidth.toFloat() / size.displayHeight
-}
-
-/** The phone is as wide as its video area (available height minus the row) allows, never wider than the container. */
-internal fun phoneWidth(maxWidth: Dp, maxHeight: Dp, rowHeight: Dp, ratio: Float): Dp {
-    if (maxHeight == Dp.Infinity) return maxWidth
-    return minOf(maxWidth, (maxHeight - rowHeight).coerceAtLeast(0.dp) * ratio)
-}
+private enum class StageSlot { Video, Navigation }
 
 /** Nav keys need a live stream, held control and an open control channel. */
 internal fun navigationEnabled(canControl: Boolean, status: StreamStatus, controlOpen: Boolean): Boolean =
