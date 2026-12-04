@@ -4,8 +4,12 @@
 
 The optional `:stream-compose` module uses Compose foundation only. It does not read Material 3
 colors or typography, show a logo, or put a product name in the UI. `DeviceStream` adds a bottom-left
-status pill while connecting/reconnecting, an unavailable message with Retry, and a navigation bar
-below the video. Retry calls the same session recovery path as a custom UI. Reconnecting labels take
+status pill while connecting/reconnecting, an unavailable message with Retry, and a dark navigation
+bar (Back / Home / Recent) below the video, styled like the Cloud phone screen and independent of
+`StreamTheme`. While streaming, video and bar share a centered phone-shaped box as wide as the video
+(the frame fitted into the container, 9:20 until the first frame), not the container; the bar sits
+directly under the video with the same width, and a custom `navigationBar` slot is budgeted by its
+measured height. The bar is enabled only while the control data channel is open. Set `showNavigation = false` to omit it. Retry calls the same session recovery path as a custom UI. Reconnecting labels take
 precedence over `labels.connecting`; connected video remains visible with `hasControl = false`, which
 also disables the navigation buttons. The standalone `StreamNavigationBar(onAction)` emits `SystemKey`
 BACK/HOME/RECENT (4/3/187). `StreamStatusPill(label)` is reusable independently.
@@ -52,12 +56,30 @@ CSS Color 4 matrices, apply the sRGB transfer function, clip each channel to [0,
 Light neutrals are #FFFFFF/#0A0A0A/#F5F5F5/#737373/#E5E5E5/#A1A1A1/#171717/#FAFAFA;
 destructive is #E7000B. Dark adds #262626 and destructive #FF6467; its border retains 10% white.
 Native dp/sp replace CSS px; the base radius is 8 dp; buttons use radius × 0.75 (6 dp), cards radius + 4 (12 dp) and text is 12/14/16 sp. Native buttons use
-48 dp touch targets. Each property is independently replaceable.
+48 dp touch targets, except the 28 dp navigation buttons. Each property is independently replaceable.
 
 The plain `DeviceStreamView` remains the View API for custom hosts. Navigation, pill, approval card,
 and default overlays are Compose-only. A View host can embed them in `ComposeView` or build its own
 chrome on the headless core.
 
+
+## Stopped device
+
+Pass the API's device state as `deviceState` and a resume function as `onResume`. While
+`deviceState == "stopped"` the stopped view replaces video, connection overlays and publish
+controls: a black screen with a "Device stopped" pill and a round Play button. No input is sent and
+the navigation bar is hidden. Tapping Play calls `onResume` once and shows a "Starting" pill until
+`deviceState` changes or `onResume` settles (returns or throws); if the device is still stopped, Play
+comes back. A settle from a resume started for an earlier session is ignored. `showResumeButton = false` (or no
+`onResume`) shows the pill only. Labels: `StreamLabels.stopped`, `starting`, `resume`.
+
+The session stays host-owned: do not start it while the device is stopped, and start it once the
+state leaves `stopped`. After that the host restarts streaming for an existing session: call
+`session.retry()` when its status is `Unavailable`, or start a fresh session.
+
+```kotlin
+DeviceStream(session, deviceState = device.state, onResume = { api.resume(device.id) })
+```
 
 ## Microphone and camera pill
 

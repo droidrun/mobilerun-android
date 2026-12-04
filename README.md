@@ -67,7 +67,7 @@ See [package and artifacts](docs/package.md) for module details and headless JVM
 <li><code>DeviceStreamSession</code> — connection, recovery and stream state.</li>
 <li><code>StreamCredentials</code> — target URL and per-connection token provider.</li>
 <li><code>DeviceStreamView</code> — interactive video for View hosts.</li>
-<li><code>DeviceStream</code> — Compose video and default navigation.</li>
+<li><code>DeviceStream</code> — Compose video, default navigation and a stopped-device view with Play.</li>
 <li><code>StreamTheme</code> — colors, typography and white-label tokens.</li>
 <li><code>TaskApprovalController</code> — approval polling and decisions.</li>
 <li><code>TaskApproval</code> — Compose approval card.</li>

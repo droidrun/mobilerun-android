@@ -31,7 +31,12 @@ public class StreamLabels(
     public val publishPermissionDenied: String = "Microphone or camera permission denied",
     public val publishNotAllowed: String = "Publishing is not allowed",
     public val publishFailed: String = "Could not publish inputs",
-
+    /** Content description of the Play button shown while the device is stopped. */
+    public val resume: String = "Resume device",
+    /** Pill text shown while the device is stopped. */
+    public val stopped: String = "Device stopped",
+    /** Pill text shown after Play was tapped, until the device leaves the stopped state. */
+    public val starting: String = "Starting",
 ) {
     override fun equals(other: Any?): Boolean =
         other is StreamLabels &&
@@ -51,7 +56,10 @@ public class StreamLabels(
             publishStarting == other.publishStarting &&
             publishPermissionDenied == other.publishPermissionDenied &&
             publishNotAllowed == other.publishNotAllowed &&
-            publishFailed == other.publishFailed
+            publishFailed == other.publishFailed &&
+            resume == other.resume &&
+            stopped == other.stopped &&
+            starting == other.starting
 
     override fun hashCode(): Int {
         var result = connecting.hashCode()
@@ -71,6 +79,9 @@ public class StreamLabels(
         result = 31 * result + publishPermissionDenied.hashCode()
         result = 31 * result + publishNotAllowed.hashCode()
         result = 31 * result + publishFailed.hashCode()
+        result = 31 * result + resume.hashCode()
+        result = 31 * result + stopped.hashCode()
+        result = 31 * result + starting.hashCode()
         return result
     }
 
@@ -98,10 +109,13 @@ public class StreamLabels(
         publishPermissionDenied: String = this.publishPermissionDenied,
         publishNotAllowed: String = this.publishNotAllowed,
         publishFailed: String = this.publishFailed,
-
+        resume: String = this.resume,
+        stopped: String = this.stopped,
+        starting: String = this.starting,
     ): StreamLabels = StreamLabels(
         connecting, reconnecting, reconnectingAttempt, unavailable, retry, back, home, recent, disconnected,
-        microphone, camera, stopMicrophone, stopCamera, publishStarting, publishPermissionDenied, publishNotAllowed, publishFailed,
+        microphone, camera, stopMicrophone, stopCamera, publishStarting, publishPermissionDenied,
+        publishNotAllowed, publishFailed, resume, stopped, starting,
     )
 }
 

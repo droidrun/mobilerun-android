@@ -6,8 +6,21 @@ public final class ai/mobilerun/stream/compose/ApprovalActionsState {
 	public final fun isPending ()Z
 }
 
+public final class ai/mobilerun/stream/compose/ComposableSingletons$DeviceStoppedKt {
+	public static final field INSTANCE Lai/mobilerun/stream/compose/ComposableSingletons$DeviceStoppedKt;
+	public fun <init> ()V
+	public final fun getLambda$-1970081284$stream_compose ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda$1048819429$stream_compose ()Lkotlin/jvm/functions/Function3;
+}
+
+public final class ai/mobilerun/stream/compose/ComposableSingletons$StreamControlsKt {
+	public static final field INSTANCE Lai/mobilerun/stream/compose/ComposableSingletons$StreamControlsKt;
+	public fun <init> ()V
+	public final fun getLambda$1139768168$stream_compose ()Lkotlin/jvm/functions/Function3;
+}
+
 public final class ai/mobilerun/stream/compose/DeviceStreamKt {
-	public static final fun DeviceStream (Lai/mobilerun/stream/android/DeviceStreamSession;Landroidx/compose/ui/Modifier;ZLai/mobilerun/stream/compose/StreamLabels;ZZLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function4;Lkotlin/jvm/functions/Function4;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
+	public static final fun DeviceStream (Lai/mobilerun/stream/android/DeviceStreamSession;Landroidx/compose/ui/Modifier;ZLai/mobilerun/stream/compose/StreamLabels;ZZLkotlin/jvm/functions/Function2;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ZZLkotlin/jvm/functions/Function4;Lkotlin/jvm/functions/Function4;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;III)V
 }
 
 public final class ai/mobilerun/stream/compose/StreamControlsKt {
@@ -18,10 +31,10 @@ public final class ai/mobilerun/stream/compose/StreamControlsKt {
 public final class ai/mobilerun/stream/compose/StreamLabels {
 	public static final field $stable I
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lai/mobilerun/stream/compose/StreamLabels;
-	public static synthetic fun copy$default (Lai/mobilerun/stream/compose/StreamLabels;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lai/mobilerun/stream/compose/StreamLabels;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lai/mobilerun/stream/compose/StreamLabels;
+	public static synthetic fun copy$default (Lai/mobilerun/stream/compose/StreamLabels;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lai/mobilerun/stream/compose/StreamLabels;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBack ()Ljava/lang/String;
 	public final fun getCamera ()Ljava/lang/String;
@@ -36,9 +49,12 @@ public final class ai/mobilerun/stream/compose/StreamLabels {
 	public final fun getRecent ()Ljava/lang/String;
 	public final fun getReconnecting ()Ljava/lang/String;
 	public final fun getReconnectingAttempt ()Ljava/lang/String;
+	public final fun getResume ()Ljava/lang/String;
 	public final fun getRetry ()Ljava/lang/String;
+	public final fun getStarting ()Ljava/lang/String;
 	public final fun getStopCamera ()Ljava/lang/String;
 	public final fun getStopMicrophone ()Ljava/lang/String;
+	public final fun getStopped ()Ljava/lang/String;
 	public final fun getUnavailable ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

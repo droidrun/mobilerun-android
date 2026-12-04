@@ -114,6 +114,10 @@ public class DeviceStreamSession internal constructor(
     /** Session disposal state used by the default UI. */
     @InternalStreamApi
     public val closed: StateFlow<Boolean> = mutableClosed.asStateFlow()
+    private val control = ControlChannelTracker()
+    /** Whether the control data channel of the current connection is open; used by the default UI. */
+    @InternalStreamApi
+    public val controlOpen: StateFlow<Boolean> = control.isOpen
     @Volatile private var activePeer: WebRtcPeerTransport? = null
     internal val media = StreamMedia(config.muted)
     private val nativePeers = WebRtcPeerTransportFactory(
@@ -125,12 +129,12 @@ public class DeviceStreamSession internal constructor(
             media.beginAttempt()
             signalling.open(target, listener)
         },
-        peers = peers ?: PeerTransportFactory { configuration, channels, listener ->
+        peers = control.track(peers ?: PeerTransportFactory { configuration, channels, listener ->
             nativePeers.create(configuration, channels, listener).also {
                 activePeer = it
                 if (isClosed) activePeer = null
             }
-        },
+        }),
         publishCapabilities = config.publishCapabilities,
         logger = logger,
         warn = { Log.w(LOG_TAG, it) },
@@ -156,6 +160,7 @@ public class DeviceStreamSession internal constructor(
         }
         sessionJob.invokeOnCompletion {
             mutableClosed.value = true
+            control.end()
             activePeer = null
         }
     }
@@ -230,6 +235,7 @@ public class DeviceStreamSession internal constructor(
     /** Releases the connection, channels and video. A closed session cannot be restarted. */
     public fun close() {
         mutableClosed.value = true
+        control.end()
         activePeer = null
         sampler.close()
         engine.close()
