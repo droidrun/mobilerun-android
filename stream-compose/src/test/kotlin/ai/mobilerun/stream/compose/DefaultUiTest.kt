@@ -39,6 +39,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -522,6 +536,61 @@ class DefaultUiTest {
         assertEquals(1000 * density, video.width, 1f)
         assertEquals(800 * density - 36 * density, video.height, 1f)
         assertEquals(1000 * density, bounds("row").width, 1f)
+    }
+
+    @Test fun navigationHeightIsMeasuredAtTheFittedWidthAndTheVideoRefitted() {
+        val narrowHeight = 140.dp
+        val wideHeight = 40.dp
+        stage(VideoSize(360, 800, 0), navigation = {
+            Layout({}, Modifier.testTag("row"), object : MeasurePolicy {
+                private fun heightAt(width: Int, density: Density) =
+                    with(density) { (if (width >= 500 * density.density) wideHeight else narrowHeight).roundToPx() }
+                override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints):
+                    MeasureResult {
+                    val height = heightAt(constraints.maxWidth, this).coerceIn(constraints.minHeight, constraints.maxHeight)
+                    return layout(constraints.maxWidth, height) {}
+                }
+                override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+                    measurables: List<IntrinsicMeasurable>, width: Int,
+                ) = heightAt(width, this)
+            })
+        })
+        val video = bounds("video")
+        val row = bounds("row")
+        assertEquals(140 * density, row.height, 1f)
+        assertEquals(800 * density - 140 * density, video.height, 1f)
+        assertEquals(video.height * .45f, video.width, 1f)
+        assertEquals(video.bottom, row.top, 1f)
+        assertEquals(bounds("stage").bottom, row.bottom, 1f)
+    }
+
+    @Test fun defaultNavigationRowKeepsAllButtonsInsideANarrowFittedWidth() {
+        compose.setContent { Box(Modifier.requiredSize(1000.dp, 240.dp)) {
+            PhoneStage(true, VideoSize(360, 800, 0), navigation = defaultRow) { Box(Modifier.fillMaxSize()) }
+        } }
+        val row = bounds("row")
+        listOf("Back", "Home", "Recent").forEach { label ->
+            val node = compose.onNodeWithContentDescription(label)
+            node.assertHasClickAction()
+            val b = node.fetchSemanticsNode().boundsInRoot
+            assertEquals(true, b.left >= row.left - 0.5f && b.right <= row.right + 0.5f, "$label inside row")
+        }
+        assertEquals(36 * density, row.height, 1f)
+    }
+
+    @Test fun statusPillTextUsesTheThemeTypography() {
+        val caption = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 23.sp)
+        compose.setContent {
+            StreamTheme(StreamThemeTokens.light().copy(typography = StreamTypography(caption = caption))) {
+                StreamStatusPill("Connecting")
+            }
+        }
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Connecting").fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        val style = results.single().layoutInput.style
+        assertEquals(FontFamily.Monospace, style.fontFamily)
+        assertEquals(23.sp, style.fontSize)
     }
 
     @Test fun layoutFollowsTheSizeOfTheSessionGivenToDeviceStream() = withLink { first -> withLink { second ->

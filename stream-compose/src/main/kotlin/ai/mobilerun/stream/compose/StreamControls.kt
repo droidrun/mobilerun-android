@@ -122,13 +122,16 @@ public fun StreamNavigationBar(
     Row(
         modifier.fillMaxWidth().background(navigationBarBackground)
             .padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val buttons = listOf(
             SystemKey.Back to labels.back, SystemKey.Home to labels.home, SystemKey.Recent to labels.recent,
         )
-        buttons.forEach { (key, label) -> NavigationButton(key, label, enabled, onAction) }
+        buttons.forEach { (key, label) ->
+            Box(Modifier.weight(1f).height(28.dp), contentAlignment = Alignment.Center) {
+                NavigationButton(key, label, enabled, onAction)
+            }
+        }
     }
 }
 
@@ -138,7 +141,7 @@ private fun NavigationButton(key: SystemKey, label: String, enabled: Boolean, on
     val pressed by interaction.collectIsPressedAsState()
     val background = if (pressed && enabled) navigationPressedBackground else Color.Transparent
     Box(
-        Modifier.size(28.dp).clip(CircleShape).background(background).semantics { contentDescription = label }
+        Modifier.sizeIn(maxWidth = 28.dp, maxHeight = 28.dp).aspectRatio(1f).clip(CircleShape).background(background).semantics { contentDescription = label }
             .clickable(interaction, null, enabled = enabled, role = Role.Button) { onAction(key) },
         contentAlignment = Alignment.Center,
     ) { NavigationIcon(key, if (enabled) navigationIconTint else navigationIconDisabledTint) }
@@ -146,7 +149,7 @@ private fun NavigationButton(key: SystemKey, label: String, enabled: Boolean, on
 
 @Composable
 private fun NavigationIcon(key: SystemKey, color: Color) {
-    Canvas(Modifier.size(14.dp)) {
+    Canvas(Modifier.fillMaxSize(.5f)) {
         val stroke = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         when (key) {
             SystemKey.Back -> drawPath(Path().apply {

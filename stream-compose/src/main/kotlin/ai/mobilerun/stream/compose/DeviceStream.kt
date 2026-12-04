@@ -156,12 +156,24 @@ internal fun PhoneStage(
 ) {
     SubcomposeLayout(modifier) { constraints ->
         val bar = subcompose(StageSlot.Navigation, navigation)
-        val barHeight = bar.maxOfOrNull { it.maxIntrinsicHeight(constraints.maxWidth) } ?: 0
-        val freeHeight = when {
+        fun barHeightAt(width: Int) = bar.maxOfOrNull { it.maxIntrinsicHeight(width) } ?: 0
+        fun freeHeightFor(barHeight: Int) = when {
             constraints.hasBoundedHeight -> (constraints.maxHeight - barHeight).coerceAtLeast(0)
             else -> Int.MAX_VALUE / 2
         }
-        val fitted = if (phone) InputGeometry.fit(constraints.maxWidth, freeHeight, videoSize) else null
+        fun fitBelow(barHeight: Int): InputGeometry? =
+            if (phone) InputGeometry.fit(constraints.maxWidth, freeHeightFor(barHeight), videoSize) else null
+        // Pass 1 budgets the container width; pass 2 re-measures the row at the fitted width (D27).
+        var barHeight = barHeightAt(constraints.maxWidth)
+        var fitted = fitBelow(barHeight)
+        if (fitted != null) {
+            val atFittedWidth = barHeightAt(fitted.width.roundToInt())
+            if (atFittedWidth != barHeight) {
+                barHeight = atFittedWidth
+                fitted = fitBelow(barHeight)
+            }
+        }
+        val freeHeight = freeHeightFor(barHeight)
         val videoWidth = fitted?.width?.roundToInt() ?: constraints.maxWidth
         val videoHeight = fitted?.height?.roundToInt() ?: freeHeight
         val picture = subcompose(StageSlot.Video, video).map {
