@@ -3,7 +3,7 @@
 ## Package
 
 The SDK includes a headless core, Android connection layer, interactive video view, optional default UI,
-approval controller and white-label theme. Release `0.1.0` uses Maven Central coordinates under group `ai.mobilerun`.
+approval controller and white-label theme. Release `0.2.0` uses Maven Central coordinates under group `ai.mobilerun`.
 
 | Module | Package | Contents |
 |---|---|---|
@@ -30,13 +30,13 @@ Configure `google()` and `mavenCentral()` as shown in the [README](../README.md#
 
 ```kotlin
 dependencies {
-    implementation("ai.mobilerun:mobilerun-stream-android:0.1.0")
+    implementation("ai.mobilerun:mobilerun-stream-android:0.2.0")
     // Optional Compose UI; includes the Android streaming module transitively.
-    // implementation("ai.mobilerun:mobilerun-stream-compose:0.1.0")
+    // implementation("ai.mobilerun:mobilerun-stream-compose:0.2.0")
 }
 ```
 
 Android requires minSdk 24 and JDK 17. For headless JVM use, choose
-`ai.mobilerun:mobilerun-stream-core:0.1.0`; Gradle selects its JVM variant.
+`ai.mobilerun:mobilerun-stream-core:0.2.0`; Gradle selects its JVM variant.
 See [RELEASING.md](../RELEASING.md) for artifact details and the release checklist.
 

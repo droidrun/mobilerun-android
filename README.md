@@ -21,7 +21,7 @@
 ·
 <a href="https://cloud.mobilerun.ai">☁️ Mobilerun Cloud</a>
 
-[![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](#install)
+[![Version](https://img.shields.io/badge/version-0.2.0-blue.svg)](#install)
 [![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84.svg)](#install)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Discord](https://img.shields.io/discord/1360219330318696488?color=white&label=Discord&logo=discord&logoColor=white)](https://discord.gg/ZZbKEZZkwK)
@@ -43,15 +43,15 @@ dependencyResolutionManagement {
 }
 ```
 
-Add the Compose SDK to your app module with group `ai.mobilerun` and version `0.1.0`:
+Add the Compose SDK to your app module with group `ai.mobilerun` and version `0.2.0`:
 
 ```kotlin
 dependencies {
-    implementation("ai.mobilerun:mobilerun-stream-compose:0.1.0")
+    implementation("ai.mobilerun:mobilerun-stream-compose:0.2.0")
 }
 ```
 
-For a View host, use `ai.mobilerun:mobilerun-stream-android:0.1.0` instead.
+For a View host, use `ai.mobilerun:mobilerun-stream-android:0.2.0` instead.
 See [package and artifacts](docs/package.md) for module details and headless JVM use.
 
 > **Building Mobilerun phones into your platform?** Start with the [Partner guide](https://docs.mobilerun.ai/partners). It walks through the API key, one phone per user, stream keys and live viewing step by step.
